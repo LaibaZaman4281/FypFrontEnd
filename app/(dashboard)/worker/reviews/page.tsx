@@ -96,6 +96,7 @@ export default function WorkerReviewsPage() {
                 endReason={review.endReason}
                 text={review.comment}
                 criteria={review.criteria}
+                skillRatings={review.skillRatings}
               />
             );
           })}

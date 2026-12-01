@@ -12,12 +12,15 @@ export interface CriteriaItem {
 
 interface CriteriaBreakdownProps {
   criteria?: CriteriaItem[];
+  /** Heading text — RN passes "Selected skill ratings" for the skill list. */
+  title?: string;
   accentClass?: string;
   defaultOpen?: boolean;
 }
 
 export default function CriteriaBreakdown({
   criteria = [],
+  title = 'Criteria breakdown',
   accentClass = 'text-brand',
   defaultOpen = false,
 }: CriteriaBreakdownProps) {
@@ -35,7 +38,7 @@ export default function CriteriaBreakdown({
           accentClass,
         )}
       >
-        Criteria breakdown
+        {title}
         {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
       </button>
 

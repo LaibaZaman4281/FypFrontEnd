@@ -7,11 +7,20 @@
  * confirmation checkbox.
  *
  * Closing review is criteria-based (matches the current backend):
- *   POST TerminateContract { InterviewId, Reason, Remarks, CriteriaScores: [{CriteriaId, Score}] }
+ *   POST TerminateContract { InterviewId, Reason, Remarks,
+ *                            CriteriaScores: [{CriteriaId, Score}],
+ *                            SkillScores:    [{SkillsId, Score}] }
  * The overall rating is derived server-side from the criteria scores — the old
- * single-star `Rating` field is gone from the form and the payload. Validation
- * order matches the RN screen: reason -> criteria still loading -> every
- * criterion rated -> confirmation checkbox.
+ * single-star `Rating` field is gone from the form and the payload.
+ *
+ * SKILL SCORES are a second, mandatory list: the skills the client picked when
+ * booking this interview were snapshotted into Interview_Skill, and
+ * TerminateContract -> BuildSkillRatingsAsync stores one ReviewSkillRating per
+ * snapshot skill (and rejects a payload that misses any of them). Those scores
+ * feed the worker's per-skill averages, so they are validated here exactly like
+ * the criteria. Validation order matches the RN screen: reason -> criteria still
+ * loading -> every common criterion rated -> every selected skill rated ->
+ * confirmation checkbox.
  */
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
@@ -39,12 +48,17 @@ function TerminateContract() {
   const [remarks, setRemarks] = useState('');
   const [scores, setScores] = useState<Record<number, number>>({});
   const [requiredTotal, setRequiredTotal] = useState(0);
+  /* One score per skill snapshotted onto this interview; stored separately from
+     the criteria and never averaged into the overall rating. */
+  const [skillScores, setSkillScores] = useState<Record<number, number>>({});
+  const [requiredSkillTotal, setRequiredSkillTotal] = useState(0);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [worker, setWorker] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const ratedCount = Object.values(scores).filter((v) => v > 0).length;
+  const ratedSkillCount = Object.values(skillScores).filter((v) => v > 0).length;
 
   const fetchWorkerDetails = useCallback(async () => {
     try {
@@ -64,6 +78,9 @@ function TerminateContract() {
   const handleScoreChange = (criteriaId: number, score: number) =>
     setScores((prev) => ({ ...prev, [criteriaId]: score }));
 
+  const handleSkillScoreChange = (skillsId: number, score: number) =>
+    setSkillScores((prev) => ({ ...prev, [skillsId]: score }));
+
   const handleTerminate = async () => {
     if (!interviewId) {
       NotificationHelper.showError(
@@ -80,7 +97,11 @@ function TerminateContract() {
       return;
     }
     if (ratedCount < requiredTotal) {
-      NotificationHelper.showError(`Please rate every criterion (${ratedCount}/${requiredTotal} rated).`);
+      NotificationHelper.showError(`Please rate every common criterion (${ratedCount}/${requiredTotal} rated).`);
+      return;
+    }
+    if (ratedSkillCount < requiredSkillTotal) {
+      NotificationHelper.showError(`Please rate every selected skill (${ratedSkillCount}/${requiredSkillTotal} rated).`);
       return;
     }
     if (!isConfirmed) {
@@ -96,6 +117,10 @@ function TerminateContract() {
         Remarks: remarks,
         CriteriaScores: Object.entries(scores).map(([criteriaId, score]) => ({
           CriteriaId: Number(criteriaId),
+          Score: score,
+        })),
+        SkillScores: Object.entries(skillScores).map(([skillsId, score]) => ({
+          SkillsId: Number(skillsId),
           Score: score,
         })),
       });
@@ -144,6 +169,9 @@ function TerminateContract() {
             scores={scores}
             onScoreChange={handleScoreChange}
             onLoaded={setRequiredTotal}
+            skillScores={skillScores}
+            onSkillScoreChange={handleSkillScoreChange}
+            onSkillsLoaded={setRequiredSkillTotal}
           />
         ) : (
           <p className="text-sm text-subtle">Review criteria load once the page is opened with a contract reference.</p>

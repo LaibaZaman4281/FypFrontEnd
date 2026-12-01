@@ -43,3 +43,31 @@ export function currency(value?: string | number | null): string {
   const text = String(value);
   return text.startsWith('Rs') ? text : `Rs. ${text}`;
 }
+
+/**
+ * The interview's snapshotted skill names as one comma-joined line.
+ *
+ * Every list projection (`GetWorkerRequests`, `GetAcceptedWorkerRequests`,
+ * `GetJobConfirmations`, `GetClientRequests`, `GetHiringDecisions`,
+ * `GetClientDashboard`) carries `selectedSkills` as a string[] of SkillName,
+ * ordered by name — the Interview_Skill rows written when the client booked.
+ * Interviews booked before that column existed simply have none, which the RN
+ * screens render as "Not specified" rather than hiding the row.
+ */
+export function formatSelectedSkills(
+  skills?: string[] | null,
+  fallback = 'Not specified',
+): string {
+  if (!Array.isArray(skills) || skills.length === 0) return fallback;
+  return skills
+    .map((skill) => String(skill ?? '').trim())
+    .filter(Boolean)
+    .join(', ') || fallback;
+}
+
+/** True when any of the snapshot skill names matches the search box (RN parity). */
+export function matchesSkillSearch(skills: unknown, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle || !Array.isArray(skills)) return false;
+  return skills.some((skill) => String(skill ?? '').toLowerCase().includes(needle));
+}

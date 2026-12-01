@@ -12,10 +12,11 @@
  *   hasActiveInterview -> "Interview Request Pending"
  *   otherwise -> "Call For Interview" (goes to the interview selection screen)
  *
- * Updated for frontend `a26103d`: the "Verified Training" card no longer trusts
- * a flag — it calls `GetWorkerCertificateDetail/{workerId}` directly (the same
- * endpoint the certification page uses, so the two can never disagree) and
- * renders a "No Verified Training" placeholder on 404. The
+ * Updated for the current backend: the "Verified Training" card no longer trusts
+ * a flag — it calls `GetWorkerCertificates/{workerId}`, the same merged list the
+ * certification page renders (company certifications + course completions, so
+ * the two can never disagree), and shows "No Verified Training" when the list is
+ * empty / "Training Certificates Unavailable" when the call failed. The
  * background-check card opens the worker's police **character certificate**
  * (upstream replaced the dead `workerPoliceRecord` route with
  * `CharacterCertificateScreen`, carrying `viewerRole: 'Client'`).
@@ -26,6 +27,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Award,
+  ChevronRight,
   Clock4,
   CheckCircle2,
   MapPin,
@@ -39,6 +41,7 @@ import Card from '@/components/ui/Card';
 import PageHeader from '@/components/ui/PageHeader';
 import Tabs from '@/components/ui/Tabs';
 import ReviewCard from '@/components/features/reviews/ReviewCard';
+import SkillRatingsGroup from '@/components/features/reviews/SkillRatingsGroup';
 import { RatingStars } from '@/components/ui/Rating';
 import { EmptyState, Loader } from '@/components/ui/States';
 import { API_DASHBOARD } from '@/lib/config';
@@ -57,8 +60,11 @@ export default function WorkerDetailPage() {
   const [worker, setWorker] = useState<WorkerDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('Overview');
-  // Company training certificate — null means "none on record", not an error.
-  const [certification, setCertification] = useState<any>(null);
+  /* Merged certificate records (company certifications + course completions).
+     `certificatesLoaded` distinguishes "none on record" from "the call failed",
+     which the RN screen renders as two different placeholder cards. */
+  const [certificates, setCertificates] = useState<any[]>([]);
+  const [certificatesLoaded, setCertificatesLoaded] = useState(false);
 
   const fetchWorkerDetails = useCallback(async () => {
     setIsLoading(true);
@@ -77,15 +83,18 @@ export default function WorkerDetailPage() {
   }, [workerId, router]);
 
   /**
-   * Same endpoint `WorkerCertificationDetail` uses. A 404 simply means the
-   * worker has no certificate; a network hiccup degrades to "not certified"
-   * rather than blocking the whole profile behind a toast.
+   * Same endpoint the certification list page uses. An empty list simply means
+   * the worker has no certificate records; a network hiccup degrades to
+   * "unavailable" rather than blocking the whole profile behind a toast.
    */
   const fetchCertification = useCallback(async () => {
     try {
-      setCertification(await DirectoryService.getWorkerCertificateDetail(workerId));
+      const data = await DirectoryService.getWorkerCertificates(workerId);
+      setCertificates(Array.isArray(data) ? data : []);
+      setCertificatesLoaded(true);
     } catch {
-      setCertification(null);
+      setCertificates([]);
+      setCertificatesLoaded(false);
     }
   }, [workerId]);
 
@@ -202,27 +211,31 @@ export default function WorkerDetailPage() {
               <Card>
                 <h3 className="mb-3 text-base font-bold text-ink">Trust &amp; Verification</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {certification ? (
+                  {certificates.length > 0 ? (
                     <Link
                       href={`/client/workers/${workerId}/certification`}
                       className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 transition hover:bg-sky-100"
                     >
-                      <Award size={22} className="text-sky-700" />
+                      <Award size={22} className="shrink-0 text-sky-700" />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold text-sky-900">Verified Training</span>
                         <span className="block truncate text-xs text-sky-700">
-                          {certification.certificateTitle ? `${certification.certificateTitle} · ` : ''}
-                          Certified by {certification.companyName || 'Verified Company'}
+                          View all {certificates.length} certificate {certificates.length === 1 ? 'record' : 'records'}
                         </span>
                       </span>
+                      <ChevronRight size={20} className="shrink-0 text-sky-700" />
                     </Link>
                   ) : (
                     <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas p-4">
-                      <Award size={22} className="text-muted" />
+                      <Award size={22} className="shrink-0 text-muted" />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-bold text-subtle">No Verified Training</span>
+                        <span className="block text-sm font-bold text-subtle">
+                          {certificatesLoaded ? 'No Verified Training' : 'Training Certificates Unavailable'}
+                        </span>
                         <span className="block truncate text-xs text-muted">
-                          This worker has no company training certificate yet
+                          {certificatesLoaded
+                            ? 'No company-issued certification or course-completion certificate is on record'
+                            : 'Certificate records could not be loaded right now'}
                         </span>
                       </span>
                     </div>
@@ -248,16 +261,24 @@ export default function WorkerDetailPage() {
                 <p className="text-sm leading-relaxed text-subtle">{w.bio || 'No description provided.'}</p>
               </Card>
 
+              {/* RN renders both lists through SkillRatingsGroup, which carries the
+                  per-skill client averages next to the names — plain chips dropped
+                  the whole rating signal the backend computes in GetWorkerDetail. */}
               <Card>
                 <h3 className="mb-3 text-base font-bold text-ink">Primary Skills</h3>
-                {w.primarySkills && w.primarySkills.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {w.primarySkills.map((skill: string, index: number) => (
-                      <span key={index} className="rounded-full bg-brand-light px-3 py-1.5 text-xs font-bold text-brand">
-                        {String(skill).toUpperCase()}
-                      </span>
-                    ))}
-                  </div>
+                {(w.primarySkillRatings && w.primarySkillRatings.length > 0) ||
+                (w.primarySkills && w.primarySkills.length > 0) ? (
+                  <SkillRatingsGroup
+                    categoryLabel="Primary category"
+                    categoryName={w.primaryCategoryName || w.role || 'General Worker'}
+                    averageRating={w.primaryCategoryAverageRating}
+                    ratingCount={w.primaryCategoryRatingCount}
+                    skills={
+                      w.primarySkillRatings && w.primarySkillRatings.length > 0
+                        ? w.primarySkillRatings
+                        : w.primarySkills || []
+                    }
+                  />
                 ) : (
                   <p className="text-sm text-subtle">No primary skills listed.</p>
                 )}
@@ -266,18 +287,20 @@ export default function WorkerDetailPage() {
               <Card>
                 <h3 className="mb-3 text-base font-bold text-ink">Part-Time Services</h3>
                 {w.partTimeSkills && w.partTimeSkills.length > 0 ? (
-                  <div className="space-y-4">
+                  <div>
                     {w.partTimeSkills.map((item: any, index: number) => (
-                      <div key={index}>
-                        <p className="label-xs mb-1.5">{String(item.categoryName).toUpperCase()}</p>
-                        <div className="flex flex-wrap gap-2">
-                          {(item.skills || []).map((skill: string, sIndex: number) => (
-                            <span key={sIndex} className="rounded-full bg-canvas px-3 py-1.5 text-xs font-semibold text-subtle">
-                              {String(skill).toUpperCase()}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
+                      <SkillRatingsGroup
+                        key={item.categoryId || item.categoryName || index}
+                        categoryLabel="Part-time category"
+                        categoryName={item.categoryName}
+                        averageRating={item.averageRating}
+                        ratingCount={item.ratingCount}
+                        skills={
+                          item.skillRatings && item.skillRatings.length > 0
+                            ? item.skillRatings
+                            : item.skills || []
+                        }
+                      />
                     ))}
                   </div>
                 ) : (
@@ -364,6 +387,7 @@ export default function WorkerDetailPage() {
                     endReason={rev.endReason}
                     text={rev.comment}
                     criteria={rev.criteria}
+                    skillRatings={rev.skillRatings}
                   />
                 ))
               ) : (

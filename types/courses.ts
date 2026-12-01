@@ -49,7 +49,11 @@ export interface CourseEnrollment {
 /** A row of the worker-facing catalogue. */
 export interface CatalogueCourse extends CourseSummary {
   companyName?: string;
+  /** Agency logo overlaid on the card icon when the company published one. */
+  companyPicture?: string | null;
   description?: string | null;
+  /** Newline-separated bullets; the card normalises them and previews three. */
+  syllabus?: string | null;
   /** Present when this worker already has an enrollment. */
   enrollmentStatus?: string | null;
   [key: string]: any;

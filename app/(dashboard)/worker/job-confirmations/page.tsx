@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   BriefcaseBusiness,
+  ClipboardCheck,
   CalendarRange,
   Check,
   CheckCircle2,
@@ -35,6 +36,7 @@ import { DashboardService } from '@/lib/api/services';
 import NotificationHelper from '@/lib/hooks/useNotification';
 import ExclusiveJobNotice from '@/components/features/jobs/ExclusiveJobNotice';
 import { cn } from '@/lib/utils/cn';
+import { formatSelectedSkills } from '@/lib/utils/format';
 
 export default function JobConfirmationPage() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -154,6 +156,7 @@ export default function JobConfirmationPage() {
               isResidenceProvided,
               slotStartTime,
               slotEndTime,
+              selectedSkills,
             } = item;
 
             const pendingWorker = type === 'offered';
@@ -195,6 +198,12 @@ export default function JobConfirmationPage() {
             const detailRows = [
               { icon: CalendarRange, label: 'Interview Date', value: date || 'Not set' },
               { icon: BriefcaseBusiness, label: 'Job Role', value: role || 'Not set' },
+              /* The skills the client snapshotted onto this interview. */
+              {
+                icon: ClipboardCheck,
+                label: 'Selected Skills',
+                value: formatSelectedSkills(selectedSkills),
+              },
               { icon: Tag, label: 'Job Type', value: jobType || 'Full-Time' },
               { icon: MapPin, label: 'Address', value: address || 'Not set' },
             ];

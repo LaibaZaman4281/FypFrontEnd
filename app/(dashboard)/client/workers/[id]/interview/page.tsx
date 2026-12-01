@@ -7,26 +7,45 @@
  * every date change, the part-time banner (radius + distance), the residence
  * toggle for full-time bookings, the slot requirement for part-time bookings,
  * the exact BookInterview body (WorkerId, InterviewDate as local ISO without
- * timezone, Address, Status 'Pending', SlotId, IsResidenceProvided) and the
- * redirect to the client dashboard on success.
+ * timezone, Address, Status 'Pending', SlotId, SelectedSkillIds,
+ * IsResidenceProvided, IsExclusive) and the redirect to the client dashboard on
+ * success.
+ *
+ * Added for RN parity — the skill selection the web port was missing:
+ * `SelectedSkillIds` is **mandatory** on the backend (`BookInterview` returns
+ * 400 "Select at least one valid skill offered by this worker." without it, and
+ * 400 again if an id is not one this worker offers), so every booking from this
+ * page used to fail. The picker itself is `SelectInterviewSkills.js`, opened as
+ * a dialog rather than a route — see components/features/interviews.
+ * The ids are snapshotted into Interview_Skill, which is what the request cards
+ * (`selectedSkills`) and the closing review (`GetReviewCriteria.selectedSkills`
+ * + `SkillScores`) read back later.
  */
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { CalendarDays, Clock4, Home, Lock, MapPin } from 'lucide-react';
+import { ClipboardCheck, CalendarDays, ChevronRight, Clock4, Home, Lock, MapPin } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import PageHeader from '@/components/ui/PageHeader';
 import Toggle from '@/components/ui/Toggle';
 import { Input } from '@/components/ui/Field';
+import SkillPickerDialog from '@/components/features/interviews/SkillPickerDialog';
 import { API_DASHBOARD } from '@/lib/config';
 import { apiFetch } from '@/lib/api/client';
 import NotificationHelper from '@/lib/hooks/useNotification';
+import {
+  normalizeSelectedSkills,
+  selectedSkillIds as toSelectedSkillIds,
+  SKILL_COPY,
+  summarizeSelectedSkills,
+} from '@/lib/interviewSkills';
 import Storage from '@/lib/storage';
 import { cn } from '@/lib/utils/cn';
 import { jobTypeLabel } from '@/lib/utils/status';
 import { ACTIVE_FULL_TIME_JOB, EXCLUSIVE_COPY } from '@/lib/utils/exclusiveJob';
+import type { SelectedInterviewSkill } from '@/types';
 
 const toDateKey = (value: Date) => {
   const year = value.getFullYear();
@@ -72,6 +91,12 @@ function InterviewSelection() {
   const [availabilityError, setAvailabilityError] = useState(false);
   const [exclusiveConflict, setExclusiveConflict] = useState(false);
 
+  /* Skills chosen for THIS request (RN: SelectInterviewSkills → route params).
+     Re-normalised on the way in so a stale object can never carry another
+     worker's skills into this booking. */
+  const [selectedSkills, setSelectedSkills] = useState<SelectedInterviewSkill[]>([]);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+
   const submittingRef = useRef(false);
 
   useEffect(() => {
@@ -114,8 +139,15 @@ function InterviewSelection() {
   const selectedSlot = slots.find((slot) => slot.id === selectedSlotId) || null;
   const bookingBlockedBySlots = jobTypeResolved && isPartTime && !slotsLoading && (!hasSlots || slots.length === 0);
   const needsSlot = isPartTime && !bookingBlockedBySlots;
+  const chosenSkillIds = toSelectedSkillIds(selectedSkills);
+  const selectedSkillSummary = summarizeSelectedSkills(selectedSkills);
   const canConfirm =
-    jobTypeResolved && !isLoading && !slotsLoading && !bookingBlockedBySlots && (!needsSlot || !!selectedSlot);
+    jobTypeResolved &&
+    !isLoading &&
+    !slotsLoading &&
+    !bookingBlockedBySlots &&
+    chosenSkillIds.length > 0 &&
+    (!needsSlot || !!selectedSlot);
 
   const handleConfirmInterview = async (forceNonExclusive = false) => {
     if (submittingRef.current) return;
@@ -131,6 +163,15 @@ function InterviewSelection() {
       NotificationHelper.showError('This worker has not published any time slots yet.');
       return;
     }
+
+    /* RN order: job type -> slots -> skills -> chosen slot. The backend rejects an
+       empty SelectedSkillIds, so this is the guard that keeps the 400 client-side. */
+    if (chosenSkillIds.length === 0) {
+      NotificationHelper.showError(SKILL_COPY.submitRequiresSelection);
+      setSkillsOpen(true);
+      return;
+    }
+
     if (needsSlot && !selectedSlot) {
       NotificationHelper.showError("Please pick one of the worker's time slots.");
       return;
@@ -158,6 +199,8 @@ function InterviewSelection() {
           Address: clientAddress,
           Status: 'Pending',
           SlotId: isPartTime && selectedSlot ? selectedSlot.id : null,
+          /* Snapshotted into Interview_Skill; the closing review must score exactly these. */
+          SelectedSkillIds: chosenSkillIds,
           IsResidenceProvided: !isPartTime ? isResidenceProvided : false,
           IsExclusive: requestedExclusive,
         },
@@ -247,6 +290,35 @@ function InterviewSelection() {
             className="mt-4"
             hint="Defaults to the address on your profile."
           />
+        </Card>
+
+        {/* ---------- Skills for this request (RN: SelectInterviewSkills) ---------- */}
+        <Card>
+          <h2 className="text-base font-bold text-ink">{SKILL_COPY.sectionHeading}</h2>
+          <p className="mt-0.5 mb-4 text-sm text-subtle">{SKILL_COPY.sectionHint}</p>
+
+          <button
+            type="button"
+            onClick={() => setSkillsOpen(true)}
+            className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas px-4 py-3.5 text-left transition hover:border-brand-border hover:bg-brand-light"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-light text-brand">
+              <ClipboardCheck size={19} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-ink">{SKILL_COPY.selectorLabel}</span>
+              <span className="block truncate text-xs font-semibold text-subtle">
+                {selectedSkills.length > 0 ? SKILL_COPY.selectorValue(selectedSkills.length) : SKILL_COPY.selectorPlaceholder}
+              </span>
+            </span>
+            <ChevronRight size={20} className="shrink-0 text-muted" />
+          </button>
+
+          {selectedSkills.length > 0 ? (
+            <p className="mt-3 text-[13px] leading-relaxed text-subtle">{selectedSkillSummary}</p>
+          ) : (
+            <p className="mt-3 text-xs font-semibold text-warn">{SKILL_COPY.requiredWarning}</p>
+          )}
         </Card>
 
         {isPartTime ? (
@@ -349,6 +421,19 @@ function InterviewSelection() {
           </Button>
         </div>
       </Modal>
+
+      <SkillPickerDialog
+        open={skillsOpen}
+        onClose={() => setSkillsOpen(false)}
+        workerId={workerId}
+        workerName={workerName === 'this worker' ? null : workerName}
+        initialSelectedSkillIds={selectedSkills.map((skill) => skill.skillsId)}
+        onSave={(skills) => {
+          /* Re-normalised so the booking can never carry a stale or foreign id. */
+          setSelectedSkills(normalizeSelectedSkills(skills));
+          setSkillsOpen(false);
+        }}
+      />
     </div>
   );
 }

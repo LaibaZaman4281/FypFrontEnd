@@ -21,7 +21,7 @@ import ExclusiveJobNotice from '@/components/features/jobs/ExclusiveJobNotice';
 import { EmptyState, Loader } from '@/components/ui/States';
 import { DashboardService } from '@/lib/api/services';
 import NotificationHelper from '@/lib/hooks/useNotification';
-import { formatDate } from '@/lib/utils/format';
+import { formatDate, formatSelectedSkills, matchesSkillSearch } from '@/lib/utils/format';
 import { cn } from '@/lib/utils/cn';
 
 export default function WorkerDecisionsPage() {
@@ -59,10 +59,13 @@ export default function WorkerDecisionsPage() {
     }
   };
 
+  /* RN also matches the snapshotted skill names, so searching "Ironing" finds
+     the offer even when the worker's category is just "House Maid". */
   const filteredDecisions = decisions.filter(
     (item) =>
       item.workerName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.workerSkill?.toLowerCase().includes(searchQuery.toLowerCase()),
+      item.workerSkill?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      matchesSkillSearch(item.selectedSkills, searchQuery),
   );
 
   return (
@@ -149,6 +152,10 @@ export default function WorkerDecisionsPage() {
                   )}
                   <p>
                     <span className="font-bold text-ink">Job Role</span>: {item.workerSkill}
+                  </p>
+                  <p>
+                    <span className="font-bold text-ink">Requested Skills</span>:{' '}
+                    {formatSelectedSkills(item.selectedSkills)}
                   </p>
                   <p>
                     <span className="font-bold text-ink">Address</span>: {item.address}

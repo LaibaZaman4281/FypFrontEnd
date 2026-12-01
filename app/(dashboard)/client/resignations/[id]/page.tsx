@@ -28,6 +28,15 @@ import type { ResignationDetail } from '@/types/resignations';
  * Only the client's own review counts as "this resignation has been reviewed";
  * the review the WORKER writes while resigning used to satisfy that check, which
  * is why this screen once froze itself before the client had done anything.
+ *
+ * CLOSING REVIEW SCOPE: this submission scores BOTH the common criteria (which
+ * the backend averages into Reviews.Rating) AND the skills snapshotted onto the
+ * interview when it was booked (`SelectedSkillIds` -> Interview_Skill), which are
+ * stored separately as ReviewSkillRating rows and surfaced in the worker's skill
+ * averages. Both sets are mandatory: ConfirmResignation -> BuildSkillRatingsAsync
+ * rejects a payload that omits any snapshotted skill, so the two "x/y rated"
+ * guards below keep the failure client-side instead of a 400 after the user
+ * filled in half the form.
  */
 export default function ResignationDetailPage() {
   const router = useRouter();
@@ -38,6 +47,11 @@ export default function ResignationDetailPage() {
   const [data, setData] = useState<ResignationDetail | null>(null);
   const [scores, setScores] = useState<Record<number, number>>({});
   const [requiredTotal, setRequiredTotal] = useState(0);
+  /* Skill scores are stored separately and never affect the overall rating —
+     they are persisted as ReviewSkillRating rows against the interview's
+     Interview_Skill snapshot, and the backend requires one per snapshot skill. */
+  const [skillScores, setSkillScores] = useState<Record<number, number>>({});
+  const [requiredSkillTotal, setRequiredSkillTotal] = useState(0);
   const [remarks, setRemarks] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -51,6 +65,7 @@ export default function ResignationDetailPage() {
 
   const shownRating = data?.clientReview?.rating ?? 0;
   const ratedCount = Object.values(scores).filter((value) => value > 0).length;
+  const ratedSkillCount = Object.values(skillScores).filter((value) => value > 0).length;
 
   const fetchResignationDetail = useCallback(async () => {
     const version = ++detailVersion.current;
@@ -76,8 +91,10 @@ export default function ResignationDetailPage() {
 
     setData(null);
     setScores({});
+    setSkillScores({});
     setRemarks('');
     setRequiredTotal(0);
+    setRequiredSkillTotal(0);
     setIsLoading(true);
     submittingRef.current = false;
     setIsSubmitting(false);
@@ -91,6 +108,9 @@ export default function ResignationDetailPage() {
   const handleScoreChange = (criteriaId: number, score: number) =>
     setScores((previous) => ({ ...previous, [criteriaId]: score }));
 
+  const handleSkillScoreChange = (skillsId: number, score: number) =>
+    setSkillScores((previous) => ({ ...previous, [skillsId]: score }));
+
   const handleConfirmResignation = async () => {
     if (submittingRef.current || !data?.interviewId || !canSubmit) return;
 
@@ -103,7 +123,13 @@ export default function ResignationDetailPage() {
       return;
     }
     if (!hasClientReview && ratedCount < requiredTotal) {
-      NotificationHelper.showError(`Please rate every criterion (${ratedCount}/${requiredTotal} rated).`);
+      NotificationHelper.showError(`Please rate every common criterion (${ratedCount}/${requiredTotal} rated).`);
+      return;
+    }
+    /* Every snapshotted skill is mandatory — the backend rejects the whole
+       submission otherwise, so validate before spending a POST. */
+    if (!hasClientReview && ratedSkillCount < requiredSkillTotal) {
+      NotificationHelper.showError(`Please rate every selected skill (${ratedSkillCount}/${requiredSkillTotal} rated).`);
       return;
     }
 
@@ -113,14 +139,18 @@ export default function ResignationDetailPage() {
 
     try {
       await DashboardService.confirmResignation({
-        ResignationId: data.resignationId,
         InterviewId: data.interviewId,
+        ResignationId: data.resignationId,
         Comment: remarks,
         CriteriaScores: Object.entries(scores).map(([criteriaId, score]) => ({
           CriteriaId: Number(criteriaId),
           Score: score,
         })),
-      } as never);
+        SkillScores: Object.entries(skillScores).map(([skillsId, score]) => ({
+          SkillsId: Number(skillsId),
+          Score: score,
+        })),
+      });
 
       if (version !== detailVersion.current) return;
       NotificationHelper.showSuccess(
@@ -296,6 +326,9 @@ export default function ResignationDetailPage() {
               {data.clientReview?.criteria && data.clientReview.criteria.length > 0 && (
                 <CriteriaBreakdown criteria={data.clientReview.criteria} />
               )}
+              {data.clientReview?.skillRatings && data.clientReview.skillRatings.length > 0 && (
+                <CriteriaBreakdown criteria={data.clientReview.skillRatings} title="Selected skill ratings" />
+              )}
               <p className="mt-3 inline-flex items-start gap-1.5 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
                 <Lock size={13} className="mt-0.5 shrink-0" />
                 <span>
@@ -307,15 +340,16 @@ export default function ResignationDetailPage() {
           ) : canSubmit ? (
             <>
               <p className="mb-3 text-sm text-subtle">
-                {isAccepted
-                  ? `This resignation is accepted. Rate each criterion for ${data.workerName}, then write your remarks.`
-                  : `Rate each criterion for ${data.workerName}, then write your remarks.`}
+                Rate the common criteria and each selected skill for {data.workerName}, then write your remarks.
               </p>
               <CriteriaReviewSection
                 interviewId={data.interviewId}
                 scores={scores}
                 onScoreChange={handleScoreChange}
                 onLoaded={setRequiredTotal}
+                skillScores={skillScores}
+                onSkillScoreChange={handleSkillScoreChange}
+                onSkillsLoaded={setRequiredSkillTotal}
               />
               <Textarea
                 className="mt-4"

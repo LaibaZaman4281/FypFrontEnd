@@ -20,6 +20,14 @@ import { cn } from '@/lib/utils/cn';
  * Completed, Hired, blank — shows no chip, exactly as in RN). `endReasonType`
  * falls back to `endType` for the reason block, which also understands the
  * pending-resignation variant.
+ *
+ * `skillRatings` is the second collapsible list the mobile card carries: the
+ * scores the client gave each skill snapshotted onto that interview. The backend
+ * returns it alongside `criteria` on every review projection (GetWorkerReviews,
+ * GetClientReviews, GetResignationDetail's clientReview, …), and the two lists are
+ * rendered by the same component with different headings — "Criteria breakdown"
+ * and "Selected skill ratings". Skill scores are stored per skill and are NOT
+ * folded into the overall `rating`, so hiding them dropped real feedback.
  */
 export interface ReviewCardProps {
   name?: string;
@@ -34,6 +42,8 @@ export interface ReviewCardProps {
   endReason?: string | null;
   text?: string;
   criteria?: CriteriaItem[];
+  /** [{ skillsId, name, score }] — selected-skill scores, separate from overall. */
+  skillRatings?: CriteriaItem[];
 }
 
 const END_BADGE: Record<string, { label: string; className: string }> = {
@@ -57,6 +67,7 @@ export default function ReviewCard({
   endReason = '',
   text = '',
   criteria = [],
+  skillRatings = [],
 }: ReviewCardProps) {
   const badge = resolveEndBadge(endType);
 
@@ -101,6 +112,7 @@ export default function ReviewCard({
       {text && <p className="mt-2 text-[13px] leading-relaxed text-subtle">{text}</p>}
 
       <CriteriaBreakdown criteria={criteria} />
+      <CriteriaBreakdown criteria={skillRatings} title="Selected skill ratings" />
     </div>
   );
 }

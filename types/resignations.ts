@@ -50,6 +50,13 @@ export interface ContractReview {
   endReasonType?: string | null;
   endReason?: string | null;
   criteria?: ReviewCriteriaEntry[];
+  /**
+   * Per-skill scores from the same review: one row per skill snapshotted onto
+   * the interview ({ skillsId, name, score }). Stored separately from `criteria`
+   * and never averaged into `rating`, but the client is entitled to see what
+   * they rated each service — the RN screen renders it as a second breakdown.
+   */
+  skillRatings?: ReviewCriteriaEntry[];
 }
 
 /** GET /api/Dashboard/GetResignationDetail/{id} */

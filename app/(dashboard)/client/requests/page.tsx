@@ -28,6 +28,7 @@ import { EmptyState, Loader } from '@/components/ui/States';
 import { DashboardService } from '@/lib/api/services';
 import NotificationHelper from '@/lib/hooks/useNotification';
 import Storage from '@/lib/storage';
+import { formatSelectedSkills, matchesSkillSearch } from '@/lib/utils/format';
 import { cn } from '@/lib/utils/cn';
 
 export default function ClientActiveRequestsPage() {
@@ -136,7 +137,9 @@ export default function ClientActiveRequestsPage() {
     const matchesSearch =
       !searchValue ||
       item.workerName?.toLowerCase().includes(searchValue) ||
-      item.workerSkill?.toLowerCase().includes(searchValue);
+      item.workerSkill?.toLowerCase().includes(searchValue) ||
+      /* RN also searches the interview's snapshotted skill names. */
+      matchesSkillSearch(item.selectedSkills, searchValue);
     if (!matchesSearch) return false;
 
     const itemStatus = (item.status || item.workerDecision || '').toString().toLowerCase().trim();
@@ -265,6 +268,9 @@ export default function ClientActiveRequestsPage() {
                     </div>
 
                     <p className="mt-2 text-sm font-semibold text-subtle">{item.workerSkill || 'General'}</p>
+                    <p className="text-xs text-subtle">
+                      Selected skills: {formatSelectedSkills(item.selectedSkills)}
+                    </p>
                     <p className={cn('text-xs font-bold', subtextTone)}>{subtext}</p>
                   </div>
 

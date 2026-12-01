@@ -101,6 +101,7 @@ function RatingAndReviews() {
                 endReason={review.endReason}
                 text={review.comment}
                 criteria={review.criteria}
+                skillRatings={review.skillRatings}
               />
             );
           })}

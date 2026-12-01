@@ -24,6 +24,7 @@ import type {
   TerminationRequest,
   TimeSlot,
   WorkerCard,
+  WorkerCertificateRecord,
   WorkerDetail,
 } from '@/types';
 import type { CharacterCertificateResponse } from '@/types/courses';
@@ -70,6 +71,9 @@ export const DashboardService = {
   /* ---- Client: interviews & hiring ---- */
   getWorkerAvailableSlots: (workerId: number | string) =>
     api.get(`${API_DASHBOARD}/GetWorkerAvailableSlots/${workerId}`),
+  /* NOTE: GetSkillsForInterview is called from `lib/interviewSkills.ts`
+     (fetchOfferedSkills) — its only consumer — so the call, the 12 s timeout and
+     the normalisation live together there instead of in this layer. */
   bookInterview: (payload: unknown) => api.post(`${API_DASHBOARD}/BookInterview`, payload),
   getActiveRequests: (clientId: number | string) =>
     api.get<ActiveRequest[]>(`${API_DASHBOARD}/GetActiveRequests/${clientId}`),
@@ -165,6 +169,14 @@ export const DirectoryService = {
     api.get(`${API_DIRECTORY}/GetAllWorkers${search ? `?search=${encodeURIComponent(search)}` : ''}`),
   getWorkerDetails: (workerId: number | string) => api.get(`${API_DIRECTORY}/GetWorkerDetails/${workerId}`),
   issueCertificate: (payload: unknown) => api.post(`${API_DIRECTORY}/IssueCertificate`, payload),
+  /**
+   * Every certificate record for one worker — company certifications *and*
+   * course completions, merged and newest-first. This is the endpoint the
+   * backend points clients at; `GetWorkerCertificateDetail` below is its own
+   * "backward-compatible single-record" fallback.
+   */
+  getWorkerCertificates: (workerId: number | string) =>
+    api.get<WorkerCertificateRecord[]>(`${API_DIRECTORY}/GetWorkerCertificates/${workerId}`),
   getWorkerCertificateDetail: (workerId: number | string) =>
     api.get(`${API_DIRECTORY}/GetWorkerCertificateDetail/${workerId}`),
 };

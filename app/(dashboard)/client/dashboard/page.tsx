@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Briefcase,
+  ClipboardCheck,
   CalendarDays,
   FileText,
   MapPin,
@@ -34,6 +35,7 @@ import { DashboardService } from '@/lib/api/services';
 import { ApiError } from '@/lib/api/client';
 import NotificationHelper from '@/lib/hooks/useNotification';
 import { useSession } from '@/lib/hooks/useSession';
+import { formatSelectedSkills } from '@/lib/utils/format';
 import { cn } from '@/lib/utils/cn';
 
 const QUICK_LINKS = [
@@ -246,6 +248,17 @@ export default function ClientDashboardPage() {
                       <JobTypeBadge jobType={item.jobType} />
                       <SlotTimeLabel startTime={item.slotStartTime} endTime={item.slotEndTime} />
                     </div>
+
+                    {/* The skills chosen in the interview picker, read back from the
+                        Interview_Skill snapshot — reminds the client what this request
+                        actually covers while it is still pending. */}
+                    <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-slate-600">
+                      <ClipboardCheck size={15} className="mt-0.5 shrink-0 text-brand" />
+                      <span className="flex-1">
+                        <span className="font-extrabold text-ink">Selected skills: </span>
+                        {formatSelectedSkills(item.selectedSkills)}
+                      </span>
+                    </p>
 
                     <p className="mt-3 flex items-center gap-1.5 text-sm text-subtle">
                       <MapPin size={14} className="text-rose-500" />

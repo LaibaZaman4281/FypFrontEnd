@@ -747,6 +747,7 @@ import { Input } from '@/components/ui/Field';
 import { RatingStars } from '@/components/ui/Rating';
 import { EmptyState, Loader } from '@/components/ui/States';
 import ReviewCard from '@/components/features/reviews/ReviewCard';
+import SkillRatingsGroup from '@/components/features/reviews/SkillRatingsGroup';
 import { DashboardService, SlotsService } from '@/lib/api/services';
 import { ApiError } from '@/lib/api/client';
 import NotificationHelper from '@/lib/hooks/useNotification';
@@ -1198,21 +1199,27 @@ export default function WorkerDashboardPage() {
             {worker.role || 'General Worker'}
           </span>
 
-          <h3 className="mb-2 mt-5 text-sm font-extrabold text-course-ink">Primary Skills</h3>
-          {worker.primarySkills && worker.primarySkills.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {worker.primarySkills.map((skill: string, index: number) => (
-                <span
-                  key={`${skill}-${index}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-course-pale px-3 py-1.5 text-xs font-bold text-course-dark"
-                >
-                  <CheckCheck size={13} className="text-course" />
-                  {skill}
-                </span>
-              ))}
-            </div>
+          {/* RN shows each category through SkillRatingsGroup: the category average
+              plus one row per sub-skill with its own average and rating count, all
+              computed server-side from client closing reviews (GetWorkerDetail).
+              The plain chips below only echoed the legacy name lists, so a worker
+              could never see how clients rated an individual service. */}
+          {(worker.primarySkillRatings && worker.primarySkillRatings.length > 0) ||
+          (worker.primarySkills && worker.primarySkills.length > 0) ? (
+            <SkillRatingsGroup
+              className="mt-5"
+              categoryLabel="Primary service"
+              categoryName={worker.primaryCategoryName || worker.role || 'General Worker'}
+              averageRating={worker.primaryCategoryAverageRating}
+              ratingCount={worker.primaryCategoryRatingCount}
+              skills={
+                worker.primarySkillRatings && worker.primarySkillRatings.length > 0
+                  ? worker.primarySkillRatings
+                  : worker.primarySkills || []
+              }
+            />
           ) : (
-            <p className="text-sm text-course-muted">No primary skills added.</p>
+            <p className="mb-4 mt-5 text-sm text-course-muted">No primary skills added.</p>
           )}
 
           <div className="my-5 divider" />
@@ -1221,24 +1228,20 @@ export default function WorkerDashboardPage() {
           <p className="mb-3 mt-1 text-xs text-course-muted">Additional categories and services you can provide</p>
 
           {worker.partTimeSkills && worker.partTimeSkills.length > 0 ? (
-            <div className="space-y-3">
+            <div>
               {worker.partTimeSkills.map((group: any, groupIndex: number) => (
-                <div key={`${group.categoryName}-${groupIndex}`} className="rounded-xl border border-line bg-canvas p-3">
-                  <p className="mb-2 flex items-center gap-2 text-sm font-extrabold text-course-ink">
-                    <BookOpen size={16} className="text-course" />
-                    {group.categoryName || 'Additional Service'}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {(group.skills || []).map((skill: string, index: number) => (
-                      <span
-                        key={`${skill}-${index}`}
-                        className="rounded-full border border-course-border bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600"
-                      >
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                <SkillRatingsGroup
+                  key={group.categoryId || group.categoryName || groupIndex}
+                  categoryLabel="Part-time category"
+                  categoryName={group.categoryName || 'Additional Service'}
+                  averageRating={group.averageRating}
+                  ratingCount={group.ratingCount}
+                  skills={
+                    group.skillRatings && group.skillRatings.length > 0
+                      ? group.skillRatings
+                      : group.skills || []
+                  }
+                />
               ))}
             </div>
           ) : (
@@ -1367,6 +1370,7 @@ export default function WorkerDashboardPage() {
                 endReason={review.endReason}
                 text={review.comment || review.reviewText || ''}
                 criteria={review.criteria}
+                skillRatings={review.skillRatings}
               />
             ))
           )}
